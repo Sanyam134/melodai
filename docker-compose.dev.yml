@@ -1,0 +1,55 @@
+version: '3.9'
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: melodai
+      POSTGRES_USER: melodai
+      POSTGRES_PASSWORD: melodai_dev_pass
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  mobile-api:
+    build: ./services/mobile-api
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgresql://melodai:melodai_dev_pass@postgres:5432/melodai
+      REDIS_URL: redis://redis:6379
+      LYRICS_SERVICE_URL: http://ai-lyrics-service:8000
+      AUDIO_SERVICE_URL: http://audio-engine:4000
+      JWT_SECRET: dev_secret_change_in_prod
+    depends_on: [postgres, redis, ai-lyrics-service, audio-engine]
+    volumes: [./services/mobile-api:/app, /app/node_modules]
+
+  ai-lyrics-service:
+    build: ./services/ai-lyrics-service
+    ports: ["8000:8000"]
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      REDIS_URL: redis://redis:6379
+    depends_on: [redis]
+
+  audio-engine:
+    build: ./services/audio-engine
+    ports: ["4000:4000"]
+
+  auth-service:
+    build: ./services/auth-service
+    ports: ["5000:5000"]
+    environment:
+      DATABASE_URL: postgresql://melodai:melodai_dev_pass@postgres:5432/melodai
+      JWT_SECRET: dev_secret_change_in_prod
+    depends_on: [postgres]
+
+  nginx:
+    image: nginx:alpine
+    ports: ["80:80"]
+    volumes: [./nginx/dev.conf:/etc/nginx/nginx.conf:ro]
+    depends_on: [mobile-api]
+
+volumes:
+  pgdata:
