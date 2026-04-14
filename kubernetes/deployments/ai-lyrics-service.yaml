@@ -1,0 +1,51 @@
+# kubernetes/deployments/ai-lyrics-service.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-lyrics-service
+  namespace: melodai
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: ai-lyrics-service }
+  template:
+    metadata:
+      labels: { app: ai-lyrics-service }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+      - name: ai-lyrics-service
+        image: yourdockerhub/ai-lyrics-service:$(GIT_SHA)
+        ports: [{ containerPort: 8000 }]
+        resources:
+          requests: { cpu: "100m", memory: "256Mi" }
+          limits:   { cpu: "500m", memory: "512Mi" }
+        livenessProbe:
+          httpGet: { path: /health, port: 8000 }
+          initialDelaySeconds: 30
+        readinessProbe:
+          httpGet: { path: /ready, port: 8000 }
+          initialDelaySeconds: 10
+        envFrom:
+        - configMapRef: { name: melodai-config }
+        - secretRef:    { name: melodai-secrets }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ai-lyrics-hpa
+  namespace: melodai
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-lyrics-service
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target: { type: Utilization, averageUtilization: 70 }

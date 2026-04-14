@@ -1,0 +1,15 @@
+# ansible/playbooks/rolling-restart.yml
+---
+- name: Rolling restart of MelodAI services
+  hosts: localhost
+  connection: local
+  vars:
+    services: [mobile-api, ai-lyrics-service, audio-engine, auth-service]
+    namespace: melodai
+  tasks:
+    - name: Rolling restart each deployment
+      command: kubectl rollout restart deployment/{{ item }} -n {{ namespace }}
+      loop: "{{ services }}"
+    - name: Wait for rollout to complete
+      command: kubectl rollout status deployment/{{ item }} -n {{ namespace }} --timeout=5m
+      loop: "{{ services }}"
